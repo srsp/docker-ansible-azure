@@ -18,9 +18,13 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends azure-cli infisical
 
 # Go preserves .gopclntab and build-id notes when stripped; /opt/az bytecode is ~285 MiB.
+# Without precompiled bytecode, Python 3.14 emits SyntaxWarnings from upstream Azure SDK
+# modules on import; /usr/bin/az uses python3 -I, which ignores PYTHONWARNINGS.
 RUN strip --strip-all /usr/bin/infisical && \
     find /opt/az -name '__pycache__' -exec rm -rf {} + && \
-    find /opt/az -type f -name '*.pyc' -delete
+    find /opt/az -type f -name '*.pyc' -delete && \
+    sed -i 's/-Im azure\.cli/-I -Wignore::SyntaxWarning -m azure.cli/' /usr/bin/az && \
+    grep -qF -- '-Wignore::SyntaxWarning' /usr/bin/az
 
 FROM srsp/ansible:2.22.0
 
