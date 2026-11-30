@@ -23,7 +23,8 @@ docker pull srsp/ansible-azure
 
 ## Developers
 This image uses `srsp/ansible` as base image and installs the latest `azure-cli`
-package. I build new releases on a regular basis and publish them to docker hub. 
+package. I build new releases on a regular basis and publish them to docker hub.
+Published images use OCI `zstd` layer compression (requiring Docker >= 23 or containerd >= 1.5).
 
 ### Build 
 
