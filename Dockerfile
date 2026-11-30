@@ -25,6 +25,9 @@ COPY --from=build /opt/az/ /opt/az/
 
 ENV SSL_CERT_DIR=/etc/ssl/certs
 
-RUN PYTHONDONTWRITEBYTECODE=1 az version && infisical --version && rm -rf /root/.azure /root/.cache
+RUN tmp=$(mktemp -d) \
+    && HOME="$tmp" PYTHONDONTWRITEBYTECODE=1 az version \
+    && HOME="$tmp" infisical --version \
+    && rm -rf "$tmp"
 
 CMD ["/bin/sh"]
