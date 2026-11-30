@@ -1,25 +1,30 @@
 FROM srsp/ansible:2.22.0 AS build
 
-# Install azure cli
+# Fall back to bookworm when Microsoft's azure-cli repository does not yet publish
+# the base image's Debian suite (HTTP 404); fail on any other unexpected status.
 RUN apt-get update && \
-    apt-get install -y apt-transport-https ca-certificates wget gnupg lsb-release && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl gnupg lsb-release && \
     mkdir -p /etc/apt/keyrings && \
-    wget -qO- https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg && \
+    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg && \
     chmod go+r /etc/apt/keyrings/microsoft.gpg && \
     AZ_DIST=$(lsb_release -cs) && \
-    echo "Types: deb\nURIs: https://packages.microsoft.com/repos/azure-cli/\nSuites: ${AZ_DIST}\nComponents: main\nArchitectures: $(dpkg --print-architecture)\nSigned-by: /etc/apt/keyrings/microsoft.gpg" | tee /etc/apt/sources.list.d/azure-cli.sources && \
+    status=$(curl -sSL -o /dev/null -w '%{http_code}' "https://packages.microsoft.com/repos/azure-cli/dists/${AZ_DIST}/Release") && \
+    if [ "$status" = "404" ]; then AZ_DIST=bookworm; elif [ "$status" != "200" ]; then echo "Unexpected HTTP $status for azure-cli suite ${AZ_DIST}" >&2; exit 1; fi && \
+    printf 'Types: deb\nURIs: https://packages.microsoft.com/repos/azure-cli/\nSuites: %s\nComponents: main\nArchitectures: %s\nSigned-by: /etc/apt/keyrings/microsoft.gpg\n' \
+        "$AZ_DIST" "$(dpkg --print-architecture)" > /etc/apt/sources.list.d/azure-cli.sources && \
     curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | bash && \
     apt-get update && \
-    apt-get install -y azure-cli infisical && \
-    apt-get clean && \
-    find /usr/lib/ -name '__pycache__' -print0 | xargs -0 -n1 rm -rf && \
-    find /usr/lib/ -name '*.pyc' -print0 | xargs -0 -n1 rm -rf
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends azure-cli infisical
 
 FROM srsp/ansible:2.22.0
 
-COPY --from=build /usr/bin/ /usr/bin/
+COPY --from=build /usr/bin/az /usr/bin/az
+COPY --from=build /usr/bin/infisical /usr/bin/infisical
 COPY --from=build /opt/az/ /opt/az/
 
 ENV SSL_CERT_DIR=/etc/ssl/certs
+
+RUN PYTHONDONTWRITEBYTECODE=1 az version && infisical --version && rm -rf /root/.azure /root/.cache
 
 CMD ["/bin/sh"]
