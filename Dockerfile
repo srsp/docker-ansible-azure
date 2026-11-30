@@ -4,7 +4,7 @@ FROM srsp/ansible:2.22.0 AS build
 # the base image's Debian suite (HTTP 404); fail on any other unexpected status.
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        ca-certificates curl gnupg lsb-release && \
+        binutils ca-certificates curl gnupg lsb-release && \
     mkdir -p /etc/apt/keyrings && \
     curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg && \
     chmod go+r /etc/apt/keyrings/microsoft.gpg && \
@@ -17,6 +17,11 @@ RUN apt-get update && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends azure-cli infisical
 
+# Go preserves .gopclntab and build-id notes when stripped; /opt/az bytecode is ~285 MiB.
+RUN strip --strip-all /usr/bin/infisical && \
+    find /opt/az -name '__pycache__' -exec rm -rf {} + && \
+    find /opt/az -type f -name '*.pyc' -delete
+
 FROM srsp/ansible:2.22.0
 
 COPY --from=build /usr/bin/az /usr/bin/az
@@ -25,9 +30,12 @@ COPY --from=build /opt/az/ /opt/az/
 
 ENV SSL_CERT_DIR=/etc/ssl/certs
 
+# /usr/bin/az runs python3 -I (ignoring PYTHONDONTWRITEBYTECODE) and spawns a
+# background telemetry uploader unless disabled, so clean /opt/az bytecode after.
 RUN tmp=$(mktemp -d) \
-    && HOME="$tmp" PYTHONDONTWRITEBYTECODE=1 az version \
+    && HOME="$tmp" AZURE_CORE_COLLECT_TELEMETRY=false az version \
     && HOME="$tmp" infisical --version \
+    && find /opt/az -name '__pycache__' -exec rm -rf {} + \
     && rm -rf "$tmp"
 
 CMD ["/bin/sh"]
