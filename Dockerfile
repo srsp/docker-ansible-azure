@@ -1,4 +1,4 @@
-FROM srsp/ansible:2.22.0 AS build
+FROM srsp/ansible:2.22.1 AS build
 
 # Fall back to bookworm when Microsoft's azure-cli repository does not yet publish
 # the base image's Debian suite (HTTP 404); fail on any other unexpected status.
@@ -26,7 +26,7 @@ RUN strip --strip-all /usr/bin/infisical && \
     sed -i 's/-Im azure\.cli/-I -Wignore::SyntaxWarning -m azure.cli/' /usr/bin/az && \
     grep -qF -- '-Wignore::SyntaxWarning' /usr/bin/az
 
-FROM srsp/ansible:2.22.0
+FROM srsp/ansible:2.22.1
 
 COPY --from=build /usr/bin/az /usr/bin/az
 COPY --from=build /usr/bin/infisical /usr/bin/infisical
